@@ -1,66 +1,88 @@
-from ultralytics import YOLO
 import cv2
-import pandas as pd
-import os
+import random
 
-model = YOLO("yolov8n.pt")  # You can replace with yolov8s.pt for better accuracy
-VEHICLE_CLASSES = ['car', 'bus', 'truck', 'motorbike', 'bicycle']
+from ultralytics import YOLO
+
+model = YOLO("yolov8n.pt")
+
+VEHICLE_CLASSES = {
+    2: "car",
+    3: "bike",
+    5: "bus",
+    7: "truck"
+}
 
 def detect_vehicles(image_path):
-    """Detect vehicles and return annotated image + counts by type + total vehicles."""
     image = cv2.imread(image_path)
-    results = model(image)
-    detections = results[0].boxes.data
 
-    VEHICLE_CLASSES = ['car', 'bus', 'truck', 'motorcycle', 'bicycle']
-    vehicle_counts = {cls: 0 for cls in VEHICLE_CLASSES}
-    total_vehicles = 0
+    results = model(image, conf=0.4, iou=0.5)[0]
 
-    for det in detections:
-        x1, y1, x2, y2, conf, cls = det
-        label = model.names[int(cls)]
-        if label in VEHICLE_CLASSES:
-            vehicle_counts[label] += 1
-            total_vehicles += 1
-            cv2.rectangle(image, (int(x1), int(y1)), (int(x2), int(y2)), (0,255,0), 2)
-            cv2.putText(image, f"{label}", (int(x1), int(y1)-10),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255,255,255), 2)
+    counts = {
+        "car": 0,
+        "bike": 0,
+        "bus": 0,
+        "truck": 0
+    }
 
-    return image, vehicle_counts, total_vehicles
+    for box in results.boxes:
+        cls_id = int(box.cls[0])
+        if cls_id in VEHICLE_CLASSES:
+            label = VEHICLE_CLASSES[cls_id]
+            counts[label] += 1
+
+            x1, y1, x2, y2 = map(int, box.xyxy[0])
+
+            # Draw GREEN bounding box
+            cv2.rectangle(
+                image,
+                (x1, y1),
+                (x2, y2),
+                (0, 255, 0),
+                2
+            )
+
+            # Label
+            cv2.putText(
+                image,
+                label,
+                (x1, y1 - 5),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (0, 255, 0),
+                2
+            )
+
+    # Congestion weight score
+    score = (
+        counts["car"] * 1 +
+        counts["bike"] * 0.5 +
+        counts["bus"] * 3 +
+        counts["truck"] * 3
+    )
+
+    return image, counts, score
 
 
 
 
-def get_density_level(vehicle_count):
-    if vehicle_count <= 5:
-        return "Low Traffic"
-    elif 6 <= vehicle_count <= 15:
-        return "Moderate Traffic"
-    else:
-        return "High Traffic"
 
+def simulate_gps_density(route_distance_km, time_window_min=5):
+    """
+    Simulates GPS-based traffic density with transparent metrics.
+    """
 
+    vehicles = random.randint(30, 150)          # GPS-enabled vehicles
+    avg_speed = random.uniform(15, 55)           # km/h
+    distance_covered = (avg_speed * time_window_min) / 60
 
-def suggest_signal(density_level):
-    if density_level == "Low Traffic":
-        return "Green light for 20 seconds"
-    elif density_level == "Moderate Traffic":
-        return "Green light for 40 seconds"
-    else:
-        return ""
+    vehicles_per_km = vehicles / max(route_distance_km, 0.5)
 
+    normalized_density = min(vehicles_per_km / 50, 1.0)
 
-
-def log_result(vehicle_count, density):
-    """Save result to CSV for trend analysis."""
-    os.makedirs("data", exist_ok=True)
-    df = pd.DataFrame([{
-        "vehicle_count": vehicle_count,
-        "density_level": density,
-        "timestamp": pd.Timestamp.now()
-    }])
-    csv_path = "data/traffic_log.csv"
-    if os.path.exists(csv_path):
-        df.to_csv(csv_path, mode='a', header=False, index=False)
-    else:
-        df.to_csv(csv_path, index=False)
+    return {
+        "vehicles": vehicles,
+        "avg_speed": round(avg_speed, 1),
+        "time_window": time_window_min,
+        "vehicles_per_km": round(vehicles_per_km, 2),
+        "density": round(normalized_density, 2)
+    }
