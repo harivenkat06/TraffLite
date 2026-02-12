@@ -9,6 +9,7 @@ from streamlit_folium import st_folium
 from traffic_utils import detect_vehicles, simulate_gps_density
 from route_utils import LOCATIONS, get_osrm_routes
 from congestion_model import predict_congestion
+from realtime_traffic import RealTimeTrafficFeed, get_traffic_insights
 
 # --------------------------------
 # PAGE CONFIG
@@ -74,30 +75,89 @@ if images and routes:
         gps_data = simulate_gps_density(distance)
         gps_density = gps_data["density"]
         hour = datetime.now().hour
+        
+        # Get real-time traffic data
+        start_lat, start_lon = routes[i]["path"][0]
+        with st.spinner(f"🔄 Fetching real-time traffic data for Route {i+1}..."):
+            realtime_data = RealTimeTrafficFeed.fetch_all_available(
+                lat=start_lat,
+                lon=start_lon,
+                route_distance_km=distance,
+                vehicle_count=sum(counts.values())
+            )
 
         congestion_score = predict_congestion(
             vehicle_count=sum(counts.values()),
             gps_density=gps_density,
             hour=hour,
-            distance=distance
+            distance=distance,
+            realtime_data=realtime_data
         )
+        
+        # Get traffic insights
+        traffic_insights = get_traffic_insights(realtime_data)
 
         route_scores.append({
             "route": routes[i],
-            "score": congestion_score
+            "score": congestion_score,
+            "realtime_data": realtime_data,
+            "insights": traffic_insights
         })
 
         st.subheader(f"Route {i+1}")
         st.image(cv2.cvtColor(image, cv2.COLOR_BGR2RGB), use_column_width=True)
-        st.write("Vehicle Count:", counts)
-        st.write("GPS Density:", gps_density)
-        st.write("Congestion Score:", round(congestion_score, 2))
+        
+        col1, col2, col3 = st.columns(3)
+        
+        with col1:
+            st.metric("Vehicle Count", sum(counts.values()))
+        with col2:
+            st.metric("GPS Density", gps_density)
+        with col3:
+            st.metric("Congestion Score", congestion_score)
+        
+        st.write("**Vehicle Breakdown:**", counts)
+        st.write("**GPS Data:**", gps_data)
+        
+        # Display traffic insights
+        st.write("**Traffic Status:**")
+        left_col, right_col = st.columns(2)
+        
+        with left_col:
+            st.write(f"🚦 Status: **{traffic_insights['status']}**")
+            st.write(f"📋 Recommendation: {traffic_insights['recommendation']}")
+        
+        with right_col:
+            for detail in traffic_insights['details']:
+                st.write(f"• {detail}")
+        
+        # Show real-time data sources
+        if realtime_data.get("sources"):
+            st.write(f"**Data Sources:** {', '.join(realtime_data['sources'])}")
 
 # --------------------------------
 # OPTIMAL ROUTE
 # --------------------------------
 if route_scores:
     best = min(route_scores, key=lambda x: x["score"])
+    
+    with st.expander("📊 Detailed Analysis", expanded=True):
+        analysis_col1, analysis_col2 = st.columns(2)
+        
+        with analysis_col1:
+            st.write("### Selected Route Details")
+            st.metric("Congestion Score", best["score"])
+            st.write(f"**Status:** {best['insights']['status']}")
+            st.write(f"**Recommendation:** {best['insights']['recommendation']}")
+        
+        with analysis_col2:
+            st.write("### Additional Insights")
+            for detail in best['insights']['details']:
+                st.write(f"• {detail}")
+            
+            if best['realtime_data'].get('sources'):
+                st.write(f"**Active Data Sources:** {', '.join(best['realtime_data']['sources'])}")
+    
     folium.PolyLine(
         best["route"]["path"],
         color="green",
