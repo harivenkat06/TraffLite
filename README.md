@@ -58,8 +58,6 @@ TraffLite addresses this by using **real-time vehicle detection, live traffic fe
 - **Peak hour multiplier** (7x higher congestion weight)
 - **Weather adjustment** for reduced visibility
 
-For detailed setup instructions, see [REALTIME_SETUP.md](REALTIME_SETUP.md)
-
 ---
 
 ## 📊 Use Cases
@@ -157,28 +155,6 @@ export HERE_MAPS_API_KEY="your_key"
 export OPENWEATHER_API_KEY="your_key"
 ```
 
-
----
-
-## 🐛 Troubleshooting
-
-**Issue:** "No image detected"
-- Ensure image contains vehicles
-- Try different image formats (JPG, PNG)
-
-**Issue:** "No real-time traffic data"
-- Simulated data will be used automatically
-- Add API keys in `config.py` for live data
-
-**Issue:** "API timeout"
-- Check internet connection
-- Verify API keys are valid
-- Check service provider status
-
----
-
-## 📄 License
-[Add your license here]
 
 ---
 
